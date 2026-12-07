@@ -1,5 +1,5 @@
-// math-test-engine v1.20.0
-// Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.20.0/engine.jsx
+// math-test-engine v1.21.0
+// Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.21.0/engine.jsx
 const { useState, useEffect, useRef, useLayoutEffect, useContext, createContext } = React;
 
 // --- PRINT CSS ---
@@ -271,7 +271,7 @@ window.MathText = ({ tex, state, update }) => {
     setEditState(null);
   };
   const safeTex = tex !== undefined && tex !== null ? String(tex) : '';
-  const render = (t) => window.katex.renderToString(t, { throwOnError: false, strict: false, trust: true, displayMode: false });
+  const render = (t) => window.katex.renderToString(t, { throwOnError: false, strict: false, trust: true, displayMode: false, output: 'htmlAndMathml' });
   // Each piece stays whole; the line may wrap between pieces. A \quad is 1em of KaTeX's font (1.21em of the
   // surrounding text); a word space is a real space, so the browser can break there.
   const pieces = splitForWrap(safeTex);
