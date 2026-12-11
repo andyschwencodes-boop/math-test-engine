@@ -1,5 +1,5 @@
-// math-test-engine v1.22.0
-// Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.22.0/engine.jsx
+// math-test-engine v1.23.0
+// Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.23.0/engine.jsx
 const { useState, useEffect, useRef, useLayoutEffect, useContext, createContext } = React;
 
 // --- PRINT CSS ---
@@ -33,6 +33,7 @@ if (!document.getElementById('mte-print-css')) {
 const Printer = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>;
 const CheckCircle = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>;
 const ChevronDown = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>;
+const ChevronUp = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 15 12 9 18 15"/></svg>;
 const GraduationCap = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>;
 const FileText = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg>;
 const KeyIcon = ({className}) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>;
@@ -583,7 +584,7 @@ const GapIcon = ({ out }) => (
     <line x1="4" y1="12" x2="20" y2="12" />
   </svg>
 );
-const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHiddenQuestions, toggleItemPageBreak, pos = 'left-0 top-full mt-1' }) => {
+const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHiddenQuestions, toggleItemPageBreak, moveItemUp, moveItemDown, pos = 'left-0 top-full mt-1' }) => {
   const ref = useRef(null);
   const [hasParts, setHasParts] = useState(false);
   const partGrid = () => { const q = ref.current && ref.current.closest('.group\\/q'); return q && q.querySelector('.grid:has(> .group\\/part)'); };
@@ -595,6 +596,8 @@ const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHidde
   };
   return (
     <div ref={ref} className={`absolute ${pos} z-30 flex flex-col gap-1 invisible group-hover/q:visible print:hidden`}>
+      {moveItemUp && <ToolBtn tone="plain" title="Move this question up (all forms)" onClick={() => moveItemUp(itemDef.id)}><ChevronUp className="w-3.5 h-3.5" /></ToolBtn>}
+      {moveItemDown && <ToolBtn tone="plain" title="Move this question down (all forms)" onClick={() => moveItemDown(itemDef.id)}><ChevronDown className="w-3.5 h-3.5" /></ToolBtn>}
       {setHiddenQuestions && <ToolBtn tone="danger" title="Hide this question from the test" onClick={() => setHiddenQuestions(prev => [...prev, uniqueId])}><EyeOff className="w-3.5 h-3.5" /></ToolBtn>}
       {(!isFirst && toggleItemPageBreak) && <ToolBtn tone={itemDef.pageBreak ? 'on' : 'plain'} always={itemDef.pageBreak} title={itemDef.pageBreak ? 'New page before this question: ON (all forms). Click to turn off.' : 'Start a new page before this question (all forms)'} onClick={() => toggleItemPageBreak(itemDef.id)}><FileText className="w-3.5 h-3.5" /></ToolBtn>}
       {itemState?.hidden_parts?.length > 0 && <ToolBtn tone="warn" always title={`Restore ${itemState.hidden_parts.length} hidden part${itemState.hidden_parts.length > 1 ? 's' : ''} (all forms)`} onClick={() => update('hidden_parts', [])}><Eye className="w-3.5 h-3.5" /></ToolBtn>}
@@ -606,7 +609,7 @@ const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHidde
   );
 };
 
-const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFormTitle, updateCourseTitle, updateSectionTitle, toggleSectionPageBreak, toggleItemPageBreak, rubricMode, customRubricHTML, isPrint=false, questionFontSize="text-[12pt]", hiddenQuestions=[], setHiddenQuestions, showFormLabels=true, settings, setSettings, templates, hiddenSections=[], setHiddenSections }) => {
+const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFormTitle, updateCourseTitle, updateSectionTitle, toggleSectionPageBreak, toggleItemPageBreak, rubricMode, customRubricHTML, isPrint=false, questionFontSize="text-[12pt]", hiddenQuestions=[], setHiddenQuestions, showFormLabels=true, settings, setSettings, templates, hiddenSections=[], setHiddenSections, moveSectionUp, moveSectionDown, moveItemUp, moveItemDown }) => {
   const autoFill = settings?.autoFillSpace !== false;
   const isHiddenItem = (item) => hiddenQuestions.includes(`${item.id}-${item.t}`);
   const isHiddenSection = (sec) => hiddenSections.includes(sec.id);
@@ -693,6 +696,12 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                             {!isPrint && setHiddenSections && (
                               <button onClick={() => setHiddenSections(prev => [...prev, section.id])} className="absolute right-full top-5 mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-300" title="Hide this section from print and shared links"><EyeOff className="w-3 h-3" /></button>
                             )}
+                            {!isPrint && moveSectionUp && sIndex > 0 && (
+                              <button onClick={() => moveSectionUp(section.id)} className="absolute right-full top-10 mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section up (all forms)"><ChevronUp className="w-3 h-3" /></button>
+                            )}
+                            {!isPrint && moveSectionDown && sIndex < formObj.sections.filter(s => !isHiddenSection(s)).length - 1 && (
+                              <button onClick={() => moveSectionDown(section.id)} className="absolute right-full top-[3.75rem] mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section down (all forms)"><ChevronDown className="w-3 h-3" /></button>
+                            )}
                             <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
                               <div className="max-h-full text-[9pt] leading-tight font-bold uppercase tracking-wide text-gray-800 text-center" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
                                 <window.GlobalEditableText val={section.title} onChange={(val) => !isPrint && updateSectionTitle(section.id, val)} />
@@ -740,6 +749,12 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                               <EyeOff className="w-3 h-3" /> Hide Section
                                            </button>
                                          )}
+                                         {!isPrint && moveSectionUp && sIndex > 0 && (
+                                           <button onClick={() => moveSectionUp(section.id)} className="text-xs font-bold px-1.5 py-0.5 rounded border transition-colors bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section up (all forms)"><ChevronUp className="w-3 h-3" /></button>
+                                         )}
+                                         {!isPrint && moveSectionDown && sIndex < formObj.sections.filter(s => !isHiddenSection(s)).length - 1 && (
+                                           <button onClick={() => moveSectionDown(section.id)} className="text-xs font-bold px-1.5 py-0.5 rounded border transition-colors bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section down (all forms)"><ChevronDown className="w-3 h-3" /></button>
+                                         )}
                                        </div>
                                        {(!hideStandards && sectionStandard) && <span className="text-sm font-bold text-gray-500 font-mono tracking-wide">{stdShown(doc, sectionStandard)}</span>}
                                     </div>
@@ -758,7 +773,7 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                         // Labeled item ("Example 2", "Key Idea"): label on its own line, full-width content,
                                         // tools in the page margin to the left.
                                         <div className="relative w-full">
-                                          {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} pos="right-full top-0 mr-2" />}
+                                          {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 mr-2" />}
                                           {qNum.label && <div className="mb-1"><LabelTag text={qNum.label} /></div>}
                                           <div className="w-full">{renderer.q(itemState, update)}</div>
                                         </div>
@@ -766,7 +781,7 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                       <div className="flex flex-wrap items-baseline gap-x-2 w-full">
                                          <div className="relative self-start mt-1 mr-1 shrink-0 min-w-[1.6rem]">
                                            <span className="font-bold text-gray-900">{qNum && qNum.num}.</span>
-                                           {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} />}
+                                           {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} />}
                                          </div>
                                          <div className="inline flex-1 min-w-[200px]">
                                            {renderer.q(itemState, update)}
@@ -1096,6 +1111,10 @@ function App({ config }) {
   // Question page breaks match by question number (A_q5, B_q5, ...) so all forms stay parallel.
   const toggleItemPageBreak = (itemId) => { const num = itemId.split('_')[1]; setForms((forms || []).map(f => ({ ...f, sections: (f.sections || []).map(sec => ({ ...sec, items: (sec.items || []).map(item => item.id.split('_')[1] === num ? { ...item, pageBreak: !item.pageBreak } : item) })) }))); };
   const toggleSectionPageBreak = (sectionId) => setForms((forms || []).map(f => ({ ...f, sections: (f.sections || []).map(sec => sec.id === sectionId ? { ...sec, pageBreak: !sec.pageBreak } : sec) })));
+  const moveSectionUp = (sectionId) => setForms((forms || []).map(f => { const secs = [...(f.sections || [])]; const i = secs.findIndex(s => s.id === sectionId); if (i > 0) { [secs[i - 1], secs[i]] = [secs[i], secs[i - 1]]; } return { ...f, sections: secs }; }));
+  const moveSectionDown = (sectionId) => setForms((forms || []).map(f => { const secs = [...(f.sections || [])]; const i = secs.findIndex(s => s.id === sectionId); if (i >= 0 && i < secs.length - 1) { [secs[i], secs[i + 1]] = [secs[i + 1], secs[i]]; } return { ...f, sections: secs }; }));
+  const moveItemUp = (itemId) => { const num = itemId.split('_')[1]; setForms((forms || []).map(f => { const secs = (f.sections || []).map(sec => ({ ...sec, items: [...(sec.items || [])] })); for (let si = 0; si < secs.length; si++) { const items = secs[si].items; const ii = items.findIndex(item => item.id.split('_')[1] === num); if (ii > 0) { [items[ii - 1], items[ii]] = [items[ii], items[ii - 1]]; break; } if (ii === 0 && si > 0) { const item = items.splice(0, 1)[0]; secs[si - 1].items.push(item); break; } } return { ...f, sections: secs }; })); };
+  const moveItemDown = (itemId) => { const num = itemId.split('_')[1]; setForms((forms || []).map(f => { const secs = (f.sections || []).map(sec => ({ ...sec, items: [...(sec.items || [])] })); for (let si = 0; si < secs.length; si++) { const items = secs[si].items; const ii = items.findIndex(item => item.id.split('_')[1] === num); if (ii >= 0 && ii < items.length - 1) { [items[ii], items[ii + 1]] = [items[ii + 1], items[ii]]; break; } if (ii >= 0 && ii === items.length - 1 && si < secs.length - 1) { const item = items.splice(ii, 1)[0]; secs[si + 1].items.unshift(item); break; } } return { ...f, sections: secs }; })); };
   const updateFormTitle = (newTitle) => setForms((forms || []).map(f => ({ ...f, title: newTitle })));
   const updateCourseTitle = (newCourse) => setForms((forms || []).map(f => ({ ...f, course: newCourse })));
   const updateSectionTitle = (sectionId, newTitle) => setForms((forms || []).map(f => ({ ...f, sections: (f.sections || []).map(sec => sec.id === sectionId ? { ...sec, title: newTitle } : sec) })));
@@ -1402,7 +1421,7 @@ function App({ config }) {
           {activeTab === 'student' && activeFilteredForm && (
             <div className="flex flex-col gap-8 w-full items-center">
 {!embedded && <div className="bg-blue-50 text-blue-800 px-4 py-3 rounded-md border border-blue-200 shadow-sm text-sm flex items-center gap-2 w-[8.5in] max-w-[8.5in]"><Edit3 className="w-4 h-4 shrink-0" /><span><strong>Interactive Mode:</strong> Click dashed text to edit values. <strong>Click a diagram</strong> to open its toolbar. <strong>Drag the blue bar</strong> below questions to adjust spacing.</span></div>}
-              <StudentTestView formObj={activeFilteredForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} toggleItemPageBreak={toggleItemPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} setHiddenSections={setHiddenSections} />
+              <StudentTestView formObj={activeFilteredForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} toggleItemPageBreak={toggleItemPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} setHiddenSections={setHiddenSections} moveSectionUp={moveSectionUp} moveSectionDown={moveSectionDown} moveItemUp={moveItemUp} moveItemDown={moveItemDown} />
             </div>
           )}
           {activeTab === 'student' && !activeFilteredForm && <div className="p-8 text-center text-gray-500 italic bg-white rounded shadow w-[8.5in] mx-auto">No active questions. Check Standards filter.</div>}
