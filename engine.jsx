@@ -1,5 +1,5 @@
-// math-test-engine v1.21.0
-// Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.21.0/engine.jsx
+// math-test-engine v1.22.0
+// Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.22.0/engine.jsx
 const { useState, useEffect, useRef, useLayoutEffect, useContext, createContext } = React;
 
 // --- PRINT CSS ---
@@ -465,14 +465,14 @@ window.KeyOnly = ({ children }) => (useContext(DocContext).key ? <span className
 // Display label per visible item: a number ("3."), or the template's label ("Example 2", "Key Idea").
 // label: 'Example' numbers each label on its own (Example 1, Example 2, ...); numbered: false shows the label
 // alone, or nothing. Items with neither keep the usual question numbers.
-const itemLabels = (formObj, hiddenQuestions, templates) => {
+const itemLabels = (formObj, hiddenQuestions, templates, hiddenSections) => {
   const map = {}; const per = {}; let n = 0;
-  formObj.sections.forEach((sec) => sec.items.forEach((item) => {
+  formObj.sections.forEach((sec) => { if (hiddenSections && hiddenSections.includes(sec.id)) return; sec.items.forEach((item) => {
     const id = `${item.id}-${item.t}`; if (hiddenQuestions.includes(id)) return;
     const r = templates[item.t] || {};
     if (r.label) { per[r.label] = (per[r.label] || 0) + 1; map[id] = { label: r.numbered === false ? r.label : `${r.label} ${per[r.label]}` }; }
     else map[id] = r.numbered === false ? { label: '' } : { num: ++n };
-  }));
+  }); });
   return map;
 };
 const LabelTag = ({ text, keyView }) => (text
@@ -606,11 +606,12 @@ const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHidde
   );
 };
 
-const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFormTitle, updateCourseTitle, updateSectionTitle, toggleSectionPageBreak, toggleItemPageBreak, rubricMode, customRubricHTML, isPrint=false, questionFontSize="text-[12pt]", hiddenQuestions=[], setHiddenQuestions, showFormLabels=true, settings, setSettings, templates }) => {
+const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFormTitle, updateCourseTitle, updateSectionTitle, toggleSectionPageBreak, toggleItemPageBreak, rubricMode, customRubricHTML, isPrint=false, questionFontSize="text-[12pt]", hiddenQuestions=[], setHiddenQuestions, showFormLabels=true, settings, setSettings, templates, hiddenSections=[], setHiddenSections }) => {
   const autoFill = settings?.autoFillSpace !== false;
   const isHiddenItem = (item) => hiddenQuestions.includes(`${item.id}-${item.t}`);
-  const qNumMap = itemLabels(formObj, hiddenQuestions, templates); let globalFirstVisibleId = null;
-  formObj.sections.forEach(sec => { sec.items.forEach(item => { const uniqueId = `${item.id}-${item.t}`; if (!hiddenQuestions.includes(uniqueId) && !globalFirstVisibleId) globalFirstVisibleId = uniqueId; }); });
+  const isHiddenSection = (sec) => hiddenSections.includes(sec.id);
+  const qNumMap = itemLabels(formObj, hiddenQuestions, templates, hiddenSections); let globalFirstVisibleId = null;
+  formObj.sections.forEach(sec => { if (isHiddenSection(sec)) return; sec.items.forEach(item => { const uniqueId = `${item.id}-${item.t}`; if (!hiddenQuestions.includes(uniqueId) && !globalFirstVisibleId) globalFirstVisibleId = uniqueId; }); });
 
   // Automatic page breaks (ids of questions that start a page because the page before couldn't fit them).
   // A layout change (questions, page breaks, fonts, rubric, settings) starts over. Edits to a question's values
@@ -618,7 +619,7 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
   // moves back once the page before clearly has room for it (see the rejoin check below).
   const layoutSig = JSON.stringify([
     formObj.sections.map((sec) => [sec.id, sec.pageBreak, sec.items.map((i) => [i.id, i.t, !!i.pageBreak])]),
-    hiddenQuestions, questionFontSize, rubricMode, customRubricHTML, showFormLabels, hideStandards, settings && settings.autoFillSpace, settings && settings.nameEveryPage
+    hiddenQuestions, hiddenSections, questionFontSize, rubricMode, customRubricHTML, showFormLabels, hideStandards, settings && settings.autoFillSpace, settings && settings.nameEveryPage
   ]);
   const [auto, setAuto] = useState({ sig: '', ids: [] });
   const autoIds = auto.sig === layoutSig ? auto.ids : [];
@@ -632,6 +633,7 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
   // or before any later question in a section whose item has pageBreak.
   const pages = []; let page = [];
   formObj.sections.forEach((section, sIndex) => {
+    if (isHiddenSection(section)) return;
     const visible = section.items.filter(item => !isHiddenItem(item));
     if (!visible.length) return;
     let chunk = null;
@@ -688,6 +690,9 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                             {!isPrint && sIndex > 0 && toggleSectionPageBreak && (
                               <button onClick={() => toggleSectionPageBreak(section.id)} className={`absolute right-full top-0 mr-1 text-[10px] px-1 rounded border print:hidden ${section.pageBreak ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-gray-50 text-gray-400 border-gray-200'}`} title={section.pageBreak ? 'This day starts a new page. Click to keep it on the previous page.' : 'Click to start this day on a new page.'}>📄</button>
                             )}
+                            {!isPrint && setHiddenSections && (
+                              <button onClick={() => setHiddenSections(prev => [...prev, section.id])} className="absolute right-full top-5 mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-300" title="Hide this section from print and shared links"><EyeOff className="w-3 h-3" /></button>
+                            )}
                             <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
                               <div className="max-h-full text-[9pt] leading-tight font-bold uppercase tracking-wide text-gray-800 text-center" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
                                 <window.GlobalEditableText val={section.title} onChange={(val) => !isPrint && updateSectionTitle(section.id, val)} />
@@ -728,6 +733,11 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                          {!isPrint && sIndex > 0 && toggleSectionPageBreak && (
                                            <button onClick={() => toggleSectionPageBreak(section.id)} className={`text-xs font-bold px-2 py-0.5 rounded border transition-colors ${section.pageBreak ? 'bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200' : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600'}`} title="Toggle Page Break before this section">
                                               {section.pageBreak ? '📄 Page Break ON' : '📄 Page Break OFF'}
+                                           </button>
+                                         )}
+                                         {!isPrint && setHiddenSections && (
+                                           <button onClick={() => setHiddenSections(prev => [...prev, section.id])} className="text-xs font-bold px-2 py-0.5 rounded border transition-colors bg-gray-50 text-gray-400 border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-300 flex items-center gap-1" title="Hide this section from print and shared links">
+                                              <EyeOff className="w-3 h-3" /> Hide Section
                                            </button>
                                          )}
                                        </div>
@@ -783,6 +793,22 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                 })}
          </PageFrame>
       ))}
+      {!isPrint && setHiddenSections && hiddenSections.length > 0 && (() => {
+        const hiddenSecs = formObj.sections.filter(sec => hiddenSections.includes(sec.id));
+        return hiddenSecs.length > 0 && (
+          <div className="w-[8.5in] mx-auto mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg print:hidden">
+            <div className="flex items-center gap-2 mb-3"><EyeOff className="w-4 h-4 text-gray-500" /><span className="font-bold text-sm text-gray-600 uppercase tracking-wide">Hidden Sections</span></div>
+            <div className="space-y-2">
+              {hiddenSecs.map(sec => (
+                <div key={sec.id} className="flex items-center justify-between bg-white px-3 py-2 rounded border border-gray-200">
+                  <span className="text-sm text-gray-500"><span dangerouslySetInnerHTML={{ __html: sec.title }} /> <span className="text-xs text-gray-400">({sec.items.length} question{sec.items.length !== 1 ? 's' : ''})</span></span>
+                  <button onClick={() => setHiddenSections(prev => prev.filter(id => id !== sec.id))} className="text-xs font-bold px-2 py-1 rounded border transition-colors bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100 flex items-center gap-1"><Eye className="w-3 h-3" /> Show</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
@@ -807,11 +833,12 @@ const AnswerKeyView = (props) => {
   const doc = useContext(DocContext);
   return <DocContext.Provider value={{ ...doc, key: true }}><AnswerKeyPages {...props} notes={doc.notes} /></DocContext.Provider>;
 };
-const AnswerKeyPages = ({ formObj, params, updateParam, settings, toggleSectionPageBreak, isPrint=false, hiddenQuestions=[], setHiddenQuestions, templates, splitSections=false, notes=false }) => {
-  const qNumMap = itemLabels(formObj, hiddenQuestions, templates);
+const AnswerKeyPages = ({ formObj, params, updateParam, settings, toggleSectionPageBreak, isPrint=false, hiddenQuestions=[], setHiddenQuestions, templates, splitSections=false, notes=false, hiddenSections=[] }) => {
+  const qNumMap = itemLabels(formObj, hiddenQuestions, templates, hiddenSections);
   const numText = (id) => { const m = qNumMap[id]; return !m ? '-' : m.num !== undefined ? `${m.num}.` : m.label; };
   const pages = [[]];
   formObj.sections.forEach((section, sIndex) => {
+    if (hiddenSections.includes(section.id)) return;
     const hasVisibleItems = section.items.some(item => !hiddenQuestions.includes(`${item.id}-${item.t}`));
     if (!hasVisibleItems && isPrint) return;
     if (splitSections && pages[pages.length - 1].length) pages.push([]);
@@ -973,9 +1000,13 @@ function App({ config }) {
       try { const saved = readSaved('params'); return saved ? fillMissing(JSON.parse(saved)) : firstParams(); } 
       catch(e) { return firstParams(); } 
   });
-  const [hiddenQuestions, setHiddenQuestions] = useState(() => { 
-      try { const saved = readSaved('hiddenQuestions'); return saved ? JSON.parse(saved) : []; } 
-      catch(e) { return []; } 
+  const [hiddenQuestions, setHiddenQuestions] = useState(() => {
+      try { const saved = readSaved('hiddenQuestions'); return saved ? JSON.parse(saved) : []; }
+      catch(e) { return []; }
+  });
+  const [hiddenSections, setHiddenSections] = useState(() => {
+      try { const saved = readSaved('hiddenSections'); return saved ? JSON.parse(saved) : []; }
+      catch(e) { return []; }
   });
   const [disabledStandards, setDisabledStandards] = useState(() => { 
       try { const saved = readSaved('disabledStandards'); return saved ? JSON.parse(saved) : []; } 
@@ -1040,6 +1071,7 @@ function App({ config }) {
   useEffect(() => { writeSaved('forms', JSON.stringify(forms)); }, [forms]);
   useEffect(() => { writeSaved('params', JSON.stringify(params)); }, [params]);
   useEffect(() => { writeSaved('hiddenQuestions', JSON.stringify(hiddenQuestions)); }, [hiddenQuestions]);
+  useEffect(() => { writeSaved('hiddenSections', JSON.stringify(hiddenSections)); }, [hiddenSections]);
   useEffect(() => { writeSaved('disabledStandards', JSON.stringify(disabledStandards)); }, [disabledStandards]);
   useEffect(() => { writeSaved('settings', JSON.stringify(rawSettings)); }, [rawSettings]);
   useEffect(() => { writeSaved('activeFormId', activeFormId); }, [activeFormId]);
@@ -1113,7 +1145,7 @@ function App({ config }) {
     try {
       document.querySelectorAll('input[type="text"], input[type="number"], input[type="date"], textarea').forEach(el => el.setAttribute('value', el.value));
       document.querySelectorAll('input[type="checkbox"], input[type="radio"]').forEach(el => { if (el.checked) el.setAttribute('checked', 'checked'); else el.removeAttribute('checked'); });
-      const scriptToInject = `window.INITIAL_PARAMS = ${JSON.stringify(params)}; window.BASE_FORMS = ${JSON.stringify(filteredForms)}; window.HIDDEN_QUESTIONS = ${JSON.stringify(hiddenQuestions)}; window.INITIAL_SETTINGS = ${JSON.stringify(settings)};`;
+      const scriptToInject = `window.INITIAL_PARAMS = ${JSON.stringify(params)}; window.BASE_FORMS = ${JSON.stringify(filteredForms)}; window.HIDDEN_QUESTIONS = ${JSON.stringify(hiddenQuestions)}; window.HIDDEN_SECTIONS = ${JSON.stringify(hiddenSections)}; window.INITIAL_SETTINGS = ${JSON.stringify(settings)};`;
       const clonedDoc = document.documentElement.cloneNode(true); const scriptTag = document.createElement('script'); scriptTag.textContent = scriptToInject; clonedDoc.querySelector('head').appendChild(scriptTag);
       clonedDoc.querySelectorAll('script').forEach(script => { if (script.src && script.src.includes('engine.jsx')) script.remove(); }); 
       const printWin = window.open('', '_blank');
@@ -1127,6 +1159,7 @@ function App({ config }) {
     filteredFormsToPrint.forEach(form => {
       let globalQNum = 1;
       (form.sections || []).forEach(sec => {
+        if (hiddenSections.includes(sec.id)) return;
         (sec.items || []).forEach(item => {
           if (hiddenQuestions.includes(`${item.id}-${item.t}`)) return;
           const std = templates[item.t]?.standard;
@@ -1240,8 +1273,8 @@ function App({ config }) {
       {view.mode !== 'edit' ? (
         <div ref={pagesRef} className={`print:hidden mte-pages mte-${view.mode}`} onClick={pickTile} style={{ zoom: view.mode === 'tiles' ? view.zoom : fitZoom }}>
           {viewForm && (view.key && keyOK
-            ? <AnswerKeyView formObj={viewForm} params={params} updateParam={updateParam} settings={settings} toggleSectionPageBreak={toggleSectionPageBreak} isPrint={true} hiddenQuestions={hiddenQuestions} templates={templates} splitSections={true} />
-            : <StudentTestView formObj={viewForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} isPrint={true} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} />)}
+            ? <AnswerKeyView formObj={viewForm} params={params} updateParam={updateParam} settings={settings} toggleSectionPageBreak={toggleSectionPageBreak} isPrint={true} hiddenQuestions={hiddenQuestions} templates={templates} splitSections={true} hiddenSections={hiddenSections} />
+            : <StudentTestView formObj={viewForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} isPrint={true} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} />)}
         </div>
       ) : (
       <div className="print:hidden">
@@ -1369,11 +1402,11 @@ function App({ config }) {
           {activeTab === 'student' && activeFilteredForm && (
             <div className="flex flex-col gap-8 w-full items-center">
 {!embedded && <div className="bg-blue-50 text-blue-800 px-4 py-3 rounded-md border border-blue-200 shadow-sm text-sm flex items-center gap-2 w-[8.5in] max-w-[8.5in]"><Edit3 className="w-4 h-4 shrink-0" /><span><strong>Interactive Mode:</strong> Click dashed text to edit values. <strong>Click a diagram</strong> to open its toolbar. <strong>Drag the blue bar</strong> below questions to adjust spacing.</span></div>}
-              <StudentTestView formObj={activeFilteredForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} toggleItemPageBreak={toggleItemPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} />
+              <StudentTestView formObj={activeFilteredForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} toggleItemPageBreak={toggleItemPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} setHiddenSections={setHiddenSections} />
             </div>
           )}
           {activeTab === 'student' && !activeFilteredForm && <div className="p-8 text-center text-gray-500 italic bg-white rounded shadow w-[8.5in] mx-auto">No active questions. Check Standards filter.</div>}
-          {activeTab === 'key' && keyOK && activeFilteredForm && <AnswerKeyView formObj={activeFilteredForm} params={params} updateParam={updateParam} settings={settings} toggleSectionPageBreak={toggleSectionPageBreak} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} templates={templates} />}
+          {activeTab === 'key' && keyOK && activeFilteredForm && <AnswerKeyView formObj={activeFilteredForm} params={params} updateParam={updateParam} settings={settings} toggleSectionPageBreak={toggleSectionPageBreak} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} templates={templates} hiddenSections={hiddenSections} />}
         </main>
       </div>
       )}
@@ -1408,8 +1441,8 @@ function App({ config }) {
             </div>
           </div>
         )}
-        {settings.printForms && filteredFormsToPrint.map((form) => <StudentTestView key={`print-test-${form.id}`} formObj={form} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} isPrint={true} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} />)}
-        {settings.printKeys && filteredFormsToPrint.map((form) => <AnswerKeyView key={`print-key-${form.id}`} formObj={form} params={params} updateParam={updateParam} settings={settings} toggleSectionPageBreak={toggleSectionPageBreak} isPrint={true} hiddenQuestions={hiddenQuestions} templates={templates} />)}
+        {settings.printForms && filteredFormsToPrint.map((form) => <StudentTestView key={`print-test-${form.id}`} formObj={form} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} isPrint={true} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} />)}
+        {settings.printKeys && filteredFormsToPrint.map((form) => <AnswerKeyView key={`print-key-${form.id}`} formObj={form} params={params} updateParam={updateParam} settings={settings} toggleSectionPageBreak={toggleSectionPageBreak} isPrint={true} hiddenQuestions={hiddenQuestions} templates={templates} hiddenSections={hiddenSections} />)}
       </div>
     </div>
     </DocContext.Provider>
