@@ -1,4 +1,4 @@
-// math-test-engine v1.23.0
+// math-test-engine v1.24.0
 // Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.23.0/engine.jsx
 const { useState, useEffect, useRef, useLayoutEffect, useContext, createContext } = React;
 
@@ -778,10 +778,10 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                           <div className="w-full">{renderer.q(itemState, update)}</div>
                                         </div>
                                       ) : (
-                                      <div className="flex flex-wrap items-baseline gap-x-2 w-full">
-                                         <div className="relative self-start mt-1 mr-1 shrink-0 min-w-[1.6rem]">
+                                      <div className="relative flex flex-wrap items-baseline gap-x-2 w-full">
+                                         {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 mr-2" />}
+                                         <div className="self-start mt-1 mr-1 shrink-0 min-w-[1.6rem]">
                                            <span className="font-bold text-gray-900">{qNum && qNum.num}.</span>
-                                           {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} />}
                                          </div>
                                          <div className="inline flex-1 min-w-[200px]">
                                            {renderer.q(itemState, update)}
@@ -1289,13 +1289,26 @@ function App({ config }) {
           </div>
         </div>
       )}
-      {view.mode !== 'edit' ? (
+      {view.mode !== 'edit' ? (<>
+        {view.mode === 'tiles' && viewForm && setHiddenSections && (
+          <div className="print:hidden max-w-6xl mx-auto px-4 mb-2">
+            <div className="flex flex-wrap items-center gap-2 bg-white border border-gray-200 rounded-lg px-4 py-2.5 shadow-sm">
+              <span className="text-xs font-bold text-gray-500 uppercase tracking-wide mr-1">Pages</span>
+              {viewForm.sections.map((sec) => { const hidden = hiddenSections.includes(sec.id); return (
+                <label key={sec.id} className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md cursor-pointer text-sm font-medium transition-colors ${hidden ? 'bg-gray-100 text-gray-400 line-through' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'}`}>
+                  <input type="checkbox" className="w-3.5 h-3.5 accent-blue-600 cursor-pointer" checked={!hidden} onChange={() => setHiddenSections(prev => hidden ? prev.filter(id => id !== sec.id) : [...prev, sec.id])} />
+                  {sec.title || `Section ${sec.id}`}
+                </label>);
+              })}
+            </div>
+          </div>
+        )}
         <div ref={pagesRef} className={`print:hidden mte-pages mte-${view.mode}`} onClick={pickTile} style={{ zoom: view.mode === 'tiles' ? view.zoom : fitZoom }}>
           {viewForm && (view.key && keyOK
             ? <AnswerKeyView formObj={viewForm} params={params} updateParam={updateParam} settings={settings} toggleSectionPageBreak={toggleSectionPageBreak} isPrint={true} hiddenQuestions={hiddenQuestions} templates={templates} splitSections={true} hiddenSections={hiddenSections} />
             : <StudentTestView formObj={viewForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} isPrint={true} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} />)}
         </div>
-      ) : (
+      </>) : (
       <div className="print:hidden">
         {embedded || guest ? <div className="h-6" /> : <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50 mb-8">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
