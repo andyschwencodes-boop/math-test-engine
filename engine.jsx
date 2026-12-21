@@ -1,4 +1,4 @@
-// math-test-engine v1.24.1
+// math-test-engine v1.24.2
 // Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.23.0/engine.jsx
 const { useState, useEffect, useRef, useLayoutEffect, useContext, createContext } = React;
 
@@ -572,6 +572,8 @@ const Workspace = ({ itemState, renderer, update, isPrint, autoFill }) => {
 
 // Editor tools for one question, stacked under its number so they never cover question text.
 // Hover-only tools appear while the question is hovered; tools showing a non-default state stay visible.
+// In the margin they sit with padding (pr-2), never margin: the padding belongs to the toolbar's own box, so the
+// mouse stays over the question's group while it crosses to the buttons and they don't vanish on the way.
 const ToolBtn = ({ onClick, title, tone = 'plain', always = false, children }) => {
   const tones = { plain: 'bg-white text-gray-500 border-gray-200 hover:text-blue-700 hover:bg-blue-50 hover:border-blue-200', danger: 'bg-white text-gray-500 border-gray-200 hover:text-red-600 hover:bg-red-50 hover:border-red-200', on: 'bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200', warn: 'bg-amber-50 text-amber-700 border-amber-300 hover:bg-amber-100' };
   // Buttons take no space until the question is hovered (display: none), so the hidden toolbar of a short last
@@ -720,6 +722,10 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                             const grows = autoFill && !isPinned(itemDef) && renderer.fill !== false;
                             return (
                               <div key={uniqueId} data-mte-item={itemDef.id} className={`group/q relative flex flex-col focus-within:z-50 hover:z-[60] print-avoid-break ${isLast ? 'mb-0' : 'mb-4'}`} style={{ flex: `${grows ? 1 : 0} 0 auto` }}>
+                                {/* Invisible hover strip in the left margin, the full height of the question and as wide as its
+                                    toolbar: the mouse can leave the question at any height and reach the tools without the
+                                    question losing hover (the toolbar itself starts below a label line). */}
+                                {!isPrint && <div aria-hidden="true" className="absolute right-full top-0 bottom-0 w-8 print:hidden" />}
                                 {isAbsoluteFirst && (
                                   <div className="border-b-2 border-gray-800 pb-2 mb-3 shrink-0 w-full">
                                     <div className="flex items-baseline gap-3 w-full">
@@ -773,13 +779,13 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                         // Labeled item ("Example 2", "Key Idea"): label on its own line, full-width content,
                                         // tools in the page margin to the left.
                                         <div className="relative w-full">
-                                          {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 mr-2" />}
+                                          {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 pr-2" />}
                                           {qNum.label && <div className="mb-1"><LabelTag text={qNum.label} /></div>}
                                           <div className="w-full">{renderer.q(itemState, update)}</div>
                                         </div>
                                       ) : (
                                       <div className="relative flex flex-wrap items-baseline gap-x-2 w-full">
-                                         {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 mr-2" />}
+                                         {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 pr-2" />}
                                          <div className="self-start mt-1 mr-1 shrink-0 min-w-[1.6rem]">
                                            <span className="font-bold text-gray-900">{qNum && qNum.num}.</span>
                                          </div>
