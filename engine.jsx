@@ -1,4 +1,4 @@
-// math-test-engine v1.24.2
+// math-test-engine v1.25.0
 // Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.23.0/engine.jsx
 const { useState, useEffect, useRef, useLayoutEffect, useContext, createContext } = React;
 
@@ -586,7 +586,7 @@ const GapIcon = ({ out }) => (
     <line x1="4" y1="12" x2="20" y2="12" />
   </svg>
 );
-const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHiddenQuestions, toggleItemPageBreak, moveItemUp, moveItemDown, pos = 'left-0 top-full mt-1' }) => {
+const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHiddenQuestions, toggleItemPageBreak, move, canMove, pos = 'left-0 top-full mt-1' }) => {
   const ref = useRef(null);
   const [hasParts, setHasParts] = useState(false);
   const partGrid = () => { const q = ref.current && ref.current.closest('.group\\/q'); return q && q.querySelector('.grid:has(> .group\\/part)'); };
@@ -598,8 +598,10 @@ const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHidde
   };
   return (
     <div ref={ref} className={`absolute ${pos} z-30 flex flex-col gap-1 invisible group-hover/q:visible print:hidden`}>
-      {moveItemUp && <ToolBtn tone="plain" title="Move this question up (all forms)" onClick={() => moveItemUp(itemDef.id)}><ChevronUp className="w-3.5 h-3.5" /></ToolBtn>}
-      {moveItemDown && <ToolBtn tone="plain" title="Move this question down (all forms)" onClick={() => moveItemDown(itemDef.id)}><ChevronDown className="w-3.5 h-3.5" /></ToolBtn>}
+      {canMove?.up && <ToolBtn title="Move this question up (all forms)" onClick={() => move('up')}><ChevronUp className="w-3.5 h-3.5" /></ToolBtn>}
+      {canMove?.down && <ToolBtn title="Move this question down (all forms)" onClick={() => move('down')}><ChevronDown className="w-3.5 h-3.5" /></ToolBtn>}
+      {canMove?.prevPage && <ToolBtn title="Move this question to the previous page (all forms)" onClick={() => move('prevPage')}><PageMoveIcon /></ToolBtn>}
+      {canMove?.nextPage && <ToolBtn title="Move this question to the next page (all forms)" onClick={() => move('nextPage')}><PageMoveIcon down /></ToolBtn>}
       {setHiddenQuestions && <ToolBtn tone="danger" title="Hide this question from the test" onClick={() => setHiddenQuestions(prev => [...prev, uniqueId])}><EyeOff className="w-3.5 h-3.5" /></ToolBtn>}
       {(!isFirst && toggleItemPageBreak) && <ToolBtn tone={itemDef.pageBreak ? 'on' : 'plain'} always={itemDef.pageBreak} title={itemDef.pageBreak ? 'New page before this question: ON (all forms). Click to turn off.' : 'Start a new page before this question (all forms)'} onClick={() => toggleItemPageBreak(itemDef.id)}><FileText className="w-3.5 h-3.5" /></ToolBtn>}
       {itemState?.hidden_parts?.length > 0 && <ToolBtn tone="warn" always title={`Restore ${itemState.hidden_parts.length} hidden part${itemState.hidden_parts.length > 1 ? 's' : ''} (all forms)`} onClick={() => update('hidden_parts', [])}><Eye className="w-3.5 h-3.5" /></ToolBtn>}
@@ -611,7 +613,96 @@ const QuestionTools = ({ isFirst, itemDef, itemState, update, uniqueId, setHidde
   );
 };
 
-const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFormTitle, updateCourseTitle, updateSectionTitle, toggleSectionPageBreak, toggleItemPageBreak, rubricMode, customRubricHTML, isPrint=false, questionFontSize="text-[12pt]", hiddenQuestions=[], setHiddenQuestions, showFormLabels=true, settings, setSettings, templates, hiddenSections=[], setHiddenSections, moveSectionUp, moveSectionDown, moveItemUp, moveItemDown }) => {
+// Moves a question or section and says where pages start afterwards. Pure, and shared by the arrows and the
+// "previous page / next page" buttons. `pages` lists the question numbers ('q5') on each page the teacher sees, so
+// hidden questions, turned-off standards, and automatic page breaks are all accounted for. Everything goes by
+// question number, so every form gets the same layout. A page break belongs to the place on the page, not to the
+// question that happens to sit there. Returns the form's new sections, or null when the move isn't possible.
+const itemNum = (id) => String(id).split('_')[1];
+const moveInLayout = (form, pages, { kind, key, to }) => {
+  const secs = (form.sections || []).map((sec) => ({ ...sec, items: [...(sec.items || [])] }));
+  const shown = new Set(pages.flat());
+  const find = (n) => { for (const sec of secs) { const i = sec.items.findIndex((it) => itemNum(it.id) === n); if (i >= 0) return { sec, i }; } return null; };
+  const visible = (sec) => sec.items.map((it) => itemNum(it.id)).filter((n) => shown.has(n));
+  const starts = new Set();
+  secs.forEach((sec) => visible(sec).forEach((n, k) => { if (k === 0 ? sec.pageBreak : find(n).sec.items[find(n).i].pageBreak) starts.add(n); }));
+  const pageOf = (n) => pages.findIndex((pg) => pg.includes(n));
+  const place = (n, target, after) => { // puts question n just before or after question `target`, in target's section
+    const from = find(n); const [it] = from.sec.items.splice(from.i, 1);
+    const t = find(target); t.sec.items.splice(t.i + (after ? 1 : 0), 0, it);
+  };
+  const placeSec = (sec, target, after) => { secs.splice(secs.indexOf(sec), 1); secs.splice(secs.indexOf(target) + (after ? 1 : 0), 0, sec); };
+  const hand = (from, next) => { if (starts.delete(from) && next) starts.add(next); };
+
+  if (kind === 'item') {
+    const p = pageOf(key); if (p < 0) return null;
+    const pg = pages[p], k = pg.indexOf(key), rest = pg.filter((n) => n !== key), nextTop = (pages[p + 1] || [])[0];
+    if (to === 'up' && k > 0) {
+      const prev = pg[k - 1], same = find(prev).sec === find(key).sec;
+      place(key, prev, !same); if (same) { if (starts.delete(prev)) { starts.add(key); } }
+    } else if (to === 'down' && k < pg.length - 1) {
+      const next = pg[k + 1], same = find(next).sec === find(key).sec;
+      hand(key, next); place(key, next, same);
+    } else if (to === 'up' || to === 'prevPage') {
+      if (p === 0) return null;
+      if (k === 0) { starts.delete(key); if (rest.length) starts.add(rest[0]); }
+      else {
+        starts.add(pg[0]);
+        if (find(pg[0]).sec === find(key).sec) place(key, pg[0], false); else place(key, pages[p - 1][pages[p - 1].length - 1], true);
+      }
+    } else {
+      if (!rest.length || (to === 'down' && !nextTop)) return null;
+      const last = pg[pg.length - 1];
+      hand(key, rest[0]);
+      if (key !== last) { if (find(last).sec === find(key).sec || !nextTop) place(key, last, true); else place(key, nextTop, false); }
+      starts.add(key); if (nextTop) starts.delete(nextTop);
+    }
+  } else {
+    const order = secs.filter((sec) => visible(sec).length), sec = order.find((x) => x.id === key); if (!sec) return null;
+    const first = visible(sec)[0], p = pageOf(first), top = pages[p][0], at = order.indexOf(sec);
+    if (to === 'up') {
+      if (at === 0) return null;
+      const prev = order[at - 1], pf = visible(prev)[0], a = starts.delete(pf), b = starts.delete(first);
+      placeSec(sec, prev, false); if (a) starts.add(first); if (b) starts.add(pf);
+    } else if (to === 'down') {
+      if (at === order.length - 1) return null;
+      const next = order[at + 1], nf = visible(next)[0], a = starts.delete(first), b = starts.delete(nf);
+      placeSec(sec, next, true); if (a) starts.add(nf); if (b) starts.add(first);
+    } else if (to === 'prevPage') {
+      if (p === 0) return null;
+      const topSec = find(top).sec;
+      if (first === top) starts.delete(first);
+      else if (visible(topSec)[0] === top) { placeSec(sec, topSec, false); starts.delete(first); starts.add(top); }
+      else starts.delete(top); // the page opens with the end of another section, so the two move up together
+    } else {
+      const onPage = order.filter((x) => pages[p].includes(visible(x)[0]) || x === find(top).sec), last = onPage[onPage.length - 1];
+      if (onPage.length < 2) return null;
+      const nextTop = (pages[p + 1] || [])[0];
+      if (last !== sec) { hand(first, visible(order[at + 1])[0]); placeSec(sec, last, true); }
+      if (last !== sec && nextTop && visible(last).includes(nextTop)) starts.delete(first); // that section runs onto the next page: follow it there
+      else starts.add(first);
+      if (nextTop && find(nextTop).sec !== sec && visible(find(nextTop).sec)[0] === nextTop) starts.delete(nextTop);
+    }
+  }
+  return secs.map((sec) => {
+    const v = visible(sec);
+    return { ...sec, pageBreak: v.length ? starts.has(v[0]) : sec.pageBreak, items: sec.items.map((it) => { const n = itemNum(it.id); return shown.has(n) ? { ...it, pageBreak: n !== v[0] && starts.has(n) } : it; }) };
+  });
+};
+const PageMoveIcon = ({ down }) => (
+  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={down ? { transform: 'rotate(180deg)' } : undefined}>
+    <path d="M5 3h14v6H5z" /><path d="M12 21v-8M8.5 16.5L12 13l3.5 3.5" />
+  </svg>
+);
+
+const SEC_MOVES = [
+  { to: 'up', title: 'Move this section up (all forms)', Icon: ({ className }) => <ChevronUp className={className} /> },
+  { to: 'down', title: 'Move this section down (all forms)', Icon: ({ className }) => <ChevronDown className={className} /> },
+  { to: 'prevPage', title: 'Move this section to the previous page (all forms)', text: 'Page', Icon: PageMoveIcon },
+  { to: 'nextPage', title: 'Move this section to the next page (all forms)', text: 'Page', Icon: PageMoveIcon }
+];
+
+const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFormTitle, updateCourseTitle, updateSectionTitle, toggleSectionPageBreak, toggleItemPageBreak, rubricMode, customRubricHTML, isPrint=false, questionFontSize="text-[12pt]", hiddenQuestions=[], setHiddenQuestions, showFormLabels=true, settings, setSettings, templates, hiddenSections=[], setHiddenSections, moveBlock }) => {
   const autoFill = settings?.autoFillSpace !== false;
   const isHiddenItem = (item) => hiddenQuestions.includes(`${item.id}-${item.t}`);
   const isHiddenSection = (sec) => hiddenSections.includes(sec.id);
@@ -652,6 +743,50 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
     page.push(chunk);
   });
   if (page.length > 0) pages.push(page);
+  // --- Moving questions and sections, page by page ---
+  const pageNums = pages.map((pg) => pg.flatMap((c) => c.items.map((i) => itemNum(i.id))));
+  const canMoveItem = (n) => { const p = pageNums.findIndex((pg) => pg.includes(n)); if (p < 0) return null; const k = pageNums[p].indexOf(n), end = k === pageNums[p].length - 1; return { up: p > 0 || k > 0, down: !end || (p < pageNums.length - 1 && k > 0), prevPage: p > 0, nextPage: pageNums[p].length > 1 }; };
+  const shownSecs = [...new Set(pages.flatMap((pg) => pg.map((c) => c.section.id)))];
+  const canMoveSec = (id) => { const p = pages.findIndex((pg) => pg.some((c) => c.section.id === id)), at = shownSecs.indexOf(id); return { up: at > 0, down: at < shownSecs.length - 1, prevPage: p > 0, nextPage: pages[p].length > 1 }; };
+  const [moveNote, setMoveNote] = useState(null);
+  const pendingMove = useRef(null);
+  const settle = useRef(0);
+  const sheetEls = () => [...(sheetsRef.current ? sheetsRef.current.children : [])].filter((c) => c.classList.contains('mte-sheet'));
+  const itemEl = (n) => sheetsRef.current && [...sheetsRef.current.querySelectorAll('[data-mte-item]')].find((e) => itemNum(e.dataset.mteItem) === n);
+  const runMove = (kind, key, to) => {
+    const nums = kind === 'item' ? [key] : pageNums.flat().filter((n) => formObj.sections.some((sec) => sec.id === key && sec.items.some((i) => itemNum(i.id) === n)));
+    const from = pageNums.findIndex((pg) => pg.includes(nums[0]));
+    const toPrev = to === 'prevPage' || (kind === 'item' && to === 'up' && pageNums[from].indexOf(key) === 0);
+    // How much room is missing on the page above, measured before anything moves (workspaces can shrink to nothing).
+    let short = 0;
+    if (toPrev) {
+      const body = sheetEls()[from - 1]?.lastElementChild, el = itemEl(nums[0]);
+      if (body && el) {
+        const ws = (scope) => [...scope.querySelectorAll('[data-mte-ws="auto"]')].reduce((sum, w) => sum + w.clientHeight, 0);
+        const used = Math.max(0, ...[...body.children].map((c) => c.offsetTop + c.offsetHeight)) - body.offsetTop;
+        short = (el.offsetHeight - ws(el) + 16 - (body.clientHeight - used + ws(body))) / PAGE_DPI;
+      }
+    }
+    const undo = moveBlock(pageNums, { kind, key, to });
+    if (!undo) return;
+    setMoveNote(null);
+    pendingMove.current = { nums, want: toPrev ? from - 1 : null, undo, short, kind };
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => { // once the pages have settled: did it land where the teacher wanted it?
+      const m = pendingMove.current; pendingMove.current = null; if (!m) return;
+      const at = (n) => { const el = itemEl(n); return el ? sheetEls().indexOf(el.closest('.mte-sheet')) : -1; };
+      const el = itemEl(m.nums[0]); const what = m.kind === 'item' ? 'question' : 'section';
+      if (m.want !== null && at(m.nums[0]) > m.want) {
+        m.undo();
+        setMoveNote({ bad: true, text: `Page ${m.want + 1} doesn't have room for this ${what}${m.short > 0.05 ? ` (about ${m.short.toFixed(1)} in short)` : ''}, so it stayed put. Hide a question or shrink a diagram or workspace there, or choose a smaller font size, then try again.` });
+        return;
+      }
+      if (m.want !== null && at(m.nums[m.nums.length - 1]) > m.want) setMoveNote({ text: `Moved to page ${m.want + 1}. The questions that didn't fit continue on the next page.` });
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 450);
+  };
+  useEffect(() => () => clearTimeout(settle.current), []);
+  useEffect(() => { if (!moveNote) return; const t = setTimeout(() => setMoveNote(null), 9000); return () => clearTimeout(t); }, [moveNote]);
   const isPinned = (item) => params[item.id]?.customSpace !== undefined && params[item.id]?.customSpace !== null;
 
   // Rejoin: when the page before an automatic page now has room for its first question (with full minimum
@@ -673,6 +808,7 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
 
   return (
     <div ref={sheetsRef} className="mte-sheets flex flex-col gap-8 print:gap-0 print:block items-center w-full">
+      {(!isPrint && moveNote) && <div role="status" className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] max-w-xl px-4 py-3 rounded-lg shadow-lg text-sm font-semibold print:hidden ${moveNote.bad ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-gray-800 text-white'}`}>{moveNote.text}</div>}
       {pages.map((pageChunks, pIndex) => (
          <PageFrame key={pageChunks.map((c) => c.items.map((i) => i.id).join(',')).join('|')} isPrint={isPrint} onOverflow={addAutoBreak} autoNote={!!pageChunks.auto}>
                 {(pIndex > 0 && nameEveryPage) && (
@@ -698,12 +834,9 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                             {!isPrint && setHiddenSections && (
                               <button onClick={() => setHiddenSections(prev => [...prev, section.id])} className="absolute right-full top-5 mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-300" title="Hide this section from print and shared links"><EyeOff className="w-3 h-3" /></button>
                             )}
-                            {!isPrint && moveSectionUp && sIndex > 0 && (
-                              <button onClick={() => moveSectionUp(section.id)} className="absolute right-full top-10 mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section up (all forms)"><ChevronUp className="w-3 h-3" /></button>
-                            )}
-                            {!isPrint && moveSectionDown && sIndex < formObj.sections.filter(s => !isHiddenSection(s)).length - 1 && (
-                              <button onClick={() => moveSectionDown(section.id)} className="absolute right-full top-[3.75rem] mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section down (all forms)"><ChevronDown className="w-3 h-3" /></button>
-                            )}
+                            {(!isPrint && moveBlock) && SEC_MOVES.filter((m) => canMoveSec(section.id)[m.to]).map((m, mi) => (
+                              <button key={m.to} onClick={() => runMove('section', section.id, m.to)} className="absolute right-full mr-1 text-[10px] px-1 rounded border print:hidden bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" style={{ top: `${2.5 + 1.25 * mi}rem` }} title={m.title} aria-label={m.title}><m.Icon className="w-3 h-3" down={m.to === 'nextPage' || undefined} /></button>
+                            ))}
                             <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
                               <div className="max-h-full text-[9pt] leading-tight font-bold uppercase tracking-wide text-gray-800 text-center" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
                                 <window.GlobalEditableText val={section.title} onChange={(val) => !isPrint && updateSectionTitle(section.id, val)} />
@@ -743,24 +876,21 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                   // (Homework shows the day in its left column instead.)
                                   <div className={`${homework ? 'mb-1' : 'mb-3'} shrink-0 w-full`}>
                                     <div className={`${homework ? 'mb-1' : 'mb-2'} pb-1 border-b-2 border-gray-800 flex justify-between items-end ${isAbsoluteFirst ? 'mt-1' : homework ? 'mt-2' : 'mt-4'}`}>
-                                       <div className="flex items-center gap-3">
-                                         <h2 className={`${homework ? 'text-[11pt]' : 'text-xl'} font-bold uppercase tracking-wide text-gray-800`}><window.GlobalEditableText val={section.title} onChange={(val) => !isPrint && updateSectionTitle(section.id, val)} /></h2>
+                                       <div className="flex items-center gap-1.5">
+                                         <h2 className={`${homework ? 'text-[11pt]' : 'text-xl'} mr-1.5 font-bold uppercase tracking-wide text-gray-800`}><window.GlobalEditableText val={section.title} onChange={(val) => !isPrint && updateSectionTitle(section.id, val)} /></h2>
                                          {!isPrint && sIndex > 0 && toggleSectionPageBreak && (
-                                           <button onClick={() => toggleSectionPageBreak(section.id)} className={`text-xs font-bold px-2 py-0.5 rounded border transition-colors ${section.pageBreak ? 'bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200' : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600'}`} title="Toggle Page Break before this section">
-                                              {section.pageBreak ? '📄 Page Break ON' : '📄 Page Break OFF'}
+                                           <button onClick={() => toggleSectionPageBreak(section.id)} className={`text-xs font-bold px-1.5 py-0.5 rounded border transition-colors whitespace-nowrap ${section.pageBreak ? 'bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200' : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-gray-100 hover:text-gray-600'}`} title={section.pageBreak ? 'This section starts a new page. Click to let it follow the section before it.' : 'Click to start this section on a new page.'}>
+                                              {section.pageBreak ? '📄 On' : '📄 Off'}
                                            </button>
                                          )}
                                          {!isPrint && setHiddenSections && (
                                            <button onClick={() => setHiddenSections(prev => [...prev, section.id])} className="text-xs font-bold px-2 py-0.5 rounded border transition-colors bg-gray-50 text-gray-400 border-gray-200 hover:bg-red-50 hover:text-red-600 hover:border-red-300 flex items-center gap-1" title="Hide this section from print and shared links">
-                                              <EyeOff className="w-3 h-3" /> Hide Section
+                                              <EyeOff className="w-3 h-3" /> Hide
                                            </button>
                                          )}
-                                         {!isPrint && moveSectionUp && sIndex > 0 && (
-                                           <button onClick={() => moveSectionUp(section.id)} className="text-xs font-bold px-1.5 py-0.5 rounded border transition-colors bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section up (all forms)"><ChevronUp className="w-3 h-3" /></button>
-                                         )}
-                                         {!isPrint && moveSectionDown && sIndex < formObj.sections.filter(s => !isHiddenSection(s)).length - 1 && (
-                                           <button onClick={() => moveSectionDown(section.id)} className="text-xs font-bold px-1.5 py-0.5 rounded border transition-colors bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300" title="Move this section down (all forms)"><ChevronDown className="w-3 h-3" /></button>
-                                         )}
+                                         {(!isPrint && moveBlock) && SEC_MOVES.filter((m) => canMoveSec(section.id)[m.to]).map((m) => (
+                                           <button key={m.to} onClick={() => runMove('section', section.id, m.to)} className="text-xs font-bold px-1.5 py-0.5 rounded border transition-colors bg-gray-50 text-gray-400 border-gray-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 flex items-center gap-1 whitespace-nowrap print:hidden" title={m.title} aria-label={m.title}><m.Icon className="w-3 h-3" down={m.to === 'nextPage' || undefined} />{m.text}</button>
+                                         ))}
                                        </div>
                                        {(!hideStandards && sectionStandard) && <span className="text-sm font-bold text-gray-500 font-mono tracking-wide">{stdShown(doc, sectionStandard)}</span>}
                                     </div>
@@ -779,13 +909,13 @@ const StudentTestView = ({ formObj, params, updateParam, hideStandards, updateFo
                                         // Labeled item ("Example 2", "Key Idea"): label on its own line, full-width content,
                                         // tools in the page margin to the left.
                                         <div className="relative w-full">
-                                          {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 pr-2" />}
+                                          {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} move={(to) => runMove('item', itemNum(itemDef.id), to)} canMove={moveBlock && canMoveItem(itemNum(itemDef.id))} pos="right-full top-0 pr-2" />}
                                           {qNum.label && <div className="mb-1"><LabelTag text={qNum.label} /></div>}
                                           <div className="w-full">{renderer.q(itemState, update)}</div>
                                         </div>
                                       ) : (
                                       <div className="relative flex flex-wrap items-baseline gap-x-2 w-full">
-                                         {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} moveItemUp={moveItemUp} moveItemDown={moveItemDown} pos="right-full top-0 pr-2" />}
+                                         {!isPrint && <QuestionTools isFirst={isFirst} itemDef={itemDef} itemState={itemState} update={update} uniqueId={uniqueId} setHiddenQuestions={setHiddenQuestions} toggleItemPageBreak={toggleItemPageBreak} move={(to) => runMove('item', itemNum(itemDef.id), to)} canMove={moveBlock && canMoveItem(itemNum(itemDef.id))} pos="right-full top-0 pr-2" />}
                                          <div className="self-start mt-1 mr-1 shrink-0 min-w-[1.6rem]">
                                            <span className="font-bold text-gray-900">{qNum && qNum.num}.</span>
                                          </div>
@@ -1117,10 +1247,14 @@ function App({ config }) {
   // Question page breaks match by question number (A_q5, B_q5, ...) so all forms stay parallel.
   const toggleItemPageBreak = (itemId) => { const num = itemId.split('_')[1]; setForms((forms || []).map(f => ({ ...f, sections: (f.sections || []).map(sec => ({ ...sec, items: (sec.items || []).map(item => item.id.split('_')[1] === num ? { ...item, pageBreak: !item.pageBreak } : item) })) }))); };
   const toggleSectionPageBreak = (sectionId) => setForms((forms || []).map(f => ({ ...f, sections: (f.sections || []).map(sec => sec.id === sectionId ? { ...sec, pageBreak: !sec.pageBreak } : sec) })));
-  const moveSectionUp = (sectionId) => setForms((forms || []).map(f => { const secs = [...(f.sections || [])]; const i = secs.findIndex(s => s.id === sectionId); if (i > 0) { [secs[i - 1], secs[i]] = [secs[i], secs[i - 1]]; } return { ...f, sections: secs }; }));
-  const moveSectionDown = (sectionId) => setForms((forms || []).map(f => { const secs = [...(f.sections || [])]; const i = secs.findIndex(s => s.id === sectionId); if (i >= 0 && i < secs.length - 1) { [secs[i], secs[i + 1]] = [secs[i + 1], secs[i]]; } return { ...f, sections: secs }; }));
-  const moveItemUp = (itemId) => { const num = itemId.split('_')[1]; setForms((forms || []).map(f => { const secs = (f.sections || []).map(sec => ({ ...sec, items: [...(sec.items || [])] })); for (let si = 0; si < secs.length; si++) { const items = secs[si].items; const ii = items.findIndex(item => item.id.split('_')[1] === num); if (ii > 0) { [items[ii - 1], items[ii]] = [items[ii], items[ii - 1]]; break; } if (ii === 0 && si > 0) { const item = items.splice(0, 1)[0]; secs[si - 1].items.push(item); break; } } return { ...f, sections: secs }; })); };
-  const moveItemDown = (itemId) => { const num = itemId.split('_')[1]; setForms((forms || []).map(f => { const secs = (f.sections || []).map(sec => ({ ...sec, items: [...(sec.items || [])] })); for (let si = 0; si < secs.length; si++) { const items = secs[si].items; const ii = items.findIndex(item => item.id.split('_')[1] === num); if (ii >= 0 && ii < items.length - 1) { [items[ii], items[ii + 1]] = [items[ii + 1], items[ii]]; break; } if (ii >= 0 && ii === items.length - 1 && si < secs.length - 1) { const item = items.splice(ii, 1)[0]; secs[si + 1].items.unshift(item); break; } } return { ...f, sections: secs }; })); };
+  // Moves a question or section in every form (see moveInLayout). Returns a function that undoes it, or null.
+  const moveBlock = (pages, move) => {
+    const before = forms || [];
+    const after = before.map((f) => { const sections = moveInLayout(f, pages, move); return sections ? { ...f, sections } : null; });
+    if (after.some((f) => !f)) return null;
+    setForms(after);
+    return () => setForms(before);
+  };
   const updateFormTitle = (newTitle) => setForms((forms || []).map(f => ({ ...f, title: newTitle })));
   const updateCourseTitle = (newCourse) => setForms((forms || []).map(f => ({ ...f, course: newCourse })));
   const updateSectionTitle = (sectionId, newTitle) => setForms((forms || []).map(f => ({ ...f, sections: (f.sections || []).map(sec => sec.id === sectionId ? { ...sec, title: newTitle } : sec) })));
@@ -1440,7 +1574,7 @@ function App({ config }) {
           {activeTab === 'student' && activeFilteredForm && (
             <div className="flex flex-col gap-8 w-full items-center">
 {!embedded && <div className="bg-blue-50 text-blue-800 px-4 py-3 rounded-md border border-blue-200 shadow-sm text-sm flex items-center gap-2 w-[8.5in] max-w-[8.5in]"><Edit3 className="w-4 h-4 shrink-0" /><span><strong>Interactive Mode:</strong> Click dashed text to edit values. <strong>Click a diagram</strong> to open its toolbar. <strong>Drag the blue bar</strong> below questions to adjust spacing.</span></div>}
-              <StudentTestView formObj={activeFilteredForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} toggleItemPageBreak={toggleItemPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} setHiddenSections={setHiddenSections} moveSectionUp={moveSectionUp} moveSectionDown={moveSectionDown} moveItemUp={moveItemUp} moveItemDown={moveItemDown} />
+              <StudentTestView formObj={activeFilteredForm} params={params} updateParam={updateParam} hideStandards={settings.hideStandardsOnStudent} updateFormTitle={updateFormTitle} updateCourseTitle={updateCourseTitle} updateSectionTitle={updateSectionTitle} toggleSectionPageBreak={toggleSectionPageBreak} toggleItemPageBreak={toggleItemPageBreak} rubricMode={settings.rubricMode} customRubricHTML={settings.customRubricHTML} questionFontSize={settings.questionFontSize} hiddenQuestions={hiddenQuestions} setHiddenQuestions={setHiddenQuestions} showFormLabels={settings.showFormLabels} settings={settings} setSettings={setSettings} templates={templates} hiddenSections={hiddenSections} setHiddenSections={setHiddenSections} moveBlock={moveBlock} />
             </div>
           )}
           {activeTab === 'student' && !activeFilteredForm && <div className="p-8 text-center text-gray-500 italic bg-white rounded shadow w-[8.5in] mx-auto">No active questions. Check Standards filter.</div>}
