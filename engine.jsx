@@ -1,4 +1,4 @@
-// math-test-engine v1.25.0
+// math-test-engine v1.25.1
 // Served from https://cdn.jsdelivr.net/gh/andyschwencodes-boop/math-test-engine@v1.23.0/engine.jsx
 const { useState, useEffect, useRef, useLayoutEffect, useContext, createContext } = React;
 
@@ -207,7 +207,8 @@ window.SettingsEditableText = ({ field, settings, setSettings }) => {
 // Splits TeX into pieces a line may wrap between, so long answers never run off the page: at top-level
 // \quad / \qquad (how parts are joined) and between the words of a top-level \text{...} (sentences). Braces,
 // environments, and \left...\right are never split. Returns [[tex, gap], ...]; gap is the space after a piece:
-// 1 or 2 (\quad, \qquad, in em of KaTeX's font) or 's' (a word space).
+// 1 or 2 (\quad, \qquad, in em of KaTeX's font), 's' (a word space), or { nl } for a top-level \\ (a new line,
+// with the extra space of \\[4pt] in nl), which must split too: inside a piece it would garble the wrapped lines.
 const splitForWrap = (tex) => {
   const out = []; let depth = 0, env = 0, cur = '';
   const brk = (gap) => {
@@ -218,6 +219,8 @@ const splitForWrap = (tex) => {
   for (let i = 0; i < tex.length; i++) {
     const c = tex[i];
     if (c === '\\') {
+      const nl = !depth && !env && /^\\\\(?:\s*\[([\d.]+(?:pt|em|ex|px))\])?/.exec(tex.slice(i));
+      if (nl) { brk({ nl: nl[1] || '0' }); i += nl[0].length - 1; continue; }
       const m = /^\\(begin|end|left|right|qquad|quad|text)(?![a-zA-Z])/.exec(tex.slice(i));
       if (!m) { cur += tex.slice(i, i + 2); i++; continue; } // other commands and escaped characters (\{, \\, ...)
       const atTop = !depth && !env;
@@ -280,7 +283,7 @@ window.MathText = ({ tex, state, update }) => {
     : pieces.map(([t, gap], i) => {
         const last = i === pieces.length - 1;
         const margin = typeof gap === 'number' && gap && !last ? `;margin-right:${(1.21 * gap).toFixed(2)}em` : '';
-        return `<span style="display:inline-block;white-space:nowrap${margin}">${render(t)}</span>${last ? '' : gap === 's' ? ' ' : '<wbr>'}`;
+        return `<span style="display:inline-block;white-space:nowrap${margin}">${render(t)}</span>${last ? '' : gap === 's' ? ' ' : gap && gap.nl ? `<span style="display:block;height:${gap.nl}"></span>` : '<wbr>'}`;
       }).join('');
   return (
     <span className={`relative inline-block ${pieces.length < 2 ? 'whitespace-nowrap' : 'max-w-full'} align-middle group`} ref={containerRef}>
